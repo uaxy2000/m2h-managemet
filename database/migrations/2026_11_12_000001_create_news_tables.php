@@ -15,9 +15,9 @@ return new class extends Migration
             $table->string('url', 1000);
             $table->string('title', 500);
             $table->timestamp('published_at')->nullable()->index();
-            $table->json('categories')->nullable();      // IMI's own categories (Europe, Analysis, Tax…)
-            $table->json('countries')->nullable();       // our tags: Greece, Portugal, Malta, Italy
-            $table->json('topics')->nullable();          // our tags: golden_visa, tax, citizenship, processing, policy
+            $table->text('categories')->nullable();      // JSON text (prod DB has no JSON type). IMI's own categories (Europe, Analysis, Tax…)
+            $table->text('countries')->nullable();       // JSON text: our tags: Greece, Portugal, Malta, Italy
+            $table->text('topics')->nullable();          // JSON text: our tags: golden_visa, tax, citizenship, processing, policy
             $table->boolean('is_industry')->default(false);
             $table->boolean('is_hidden')->default(false);
             $table->boolean('tags_edited')->default(false); // admin edited tags → refresh must not overwrite them

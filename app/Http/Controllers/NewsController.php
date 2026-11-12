@@ -36,8 +36,9 @@ class NewsController extends Controller
 
         $articles = NewsArticle::query()
             ->when($scope === 'hidden', fn ($q) => $q->where('is_hidden', true), fn ($q) => $q->visible())
-            ->when($country, fn ($q) => $q->whereJsonContains('countries', $country))
-            ->when($topic, fn ($q) => $q->whereJsonContains('topics', $topic))
+            // Tags are stored as JSON text (prod DB has no JSON type/functions) — match the quoted value.
+            ->when($country, fn ($q) => $q->where('countries', 'like', '%"' . $country . '"%'))
+            ->when($topic, fn ($q) => $q->where('topics', 'like', '%"' . str_replace('_', '\_', $topic) . '"%'))
             ->when($scope === 'industry', fn ($q) => $q->where('is_industry', true))
             ->when($scope === 'must_read', fn ($q) => $q->where('is_must_read', true))
             ->when($scope === 'unread', fn ($q) => $q->where('is_must_read', true)
