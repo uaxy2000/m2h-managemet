@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\CardTask;
 use App\Models\Lead;
 use App\Models\Meeting;
+use App\Models\NewsArticle;
 use App\Models\Notification;
 use App\Models\Task;
+use App\Services\ImiNewsService;
 use Carbon\Carbon;
 use Illuminate\View\View;
 
@@ -96,13 +98,51 @@ class DashboardController extends Controller
             ->limit(20)
             ->get();
 
+        [$showNews, $newsItems] = $this->newsCard($user);
+
         return view('dashboard', compact(
             'totalLeads', 'metaLeads', 'duplicates', 'newThisWeek',
             'openTasks', 'todayTasks', 'overdueTasks', 'recentLeads', 'ownOnly',
             'weekStart', 'weekEnd', 'weekTasks', 'weekDayMap',
             'weekMeetings', 'weekMeetingDayMap',
-            'unreadNotifications'
+            'unreadNotifications', 'showNews', 'newsItems'
         ));
+    }
+
+    /**
+     * Market News card (internal users only): unconfirmed Must Read items first, then the latest headlines.
+     * Also kicks off the 6-hourly IMI Daily refresh after the response is sent (no cron on the server).
+     */
+    private function newsCard($user): array
+    {
+        if ($user->company?->type !== 'internal') {
+            return [false, collect()];
+        }
+
+        try {
+            app(ImiNewsService::class)->refreshInBackgroundIfStale();
+
+            $withMyRead = ['reads' => fn ($q) => $q->where('user_id', $user->id)];
+
+            $unreadMustRead = NewsArticle::visible()
+                ->where('is_must_read', true)
+                ->whereDoesntHave('reads', fn ($q) => $q->where('user_id', $user->id)->whereNotNull('read_at'))
+                ->with($withMyRead)
+                ->orderByDesc('must_read_at')
+                ->limit(3)
+                ->get();
+
+            $latest = NewsArticle::visible()
+                ->with($withMyRead)
+                ->orderByDesc('published_at')
+                ->limit(5)
+                ->get();
+
+            return [true, $unreadMustRead->concat($latest)->unique('id')->take(5)->values()];
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Dashboard news card failed', ['error' => $e->getMessage()]);
+            return [true, collect()];
+        }
     }
 
     private function ownLeadsOnly($user): bool

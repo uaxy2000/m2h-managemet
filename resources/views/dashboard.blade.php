@@ -5,8 +5,9 @@
 
 @section('content')
 
-{{-- Welcome banner --}}
-<div class="bg-white rounded-xl border border-gray-200 p-5 mb-6">
+{{-- Welcome banner (+ Market News for internal users) --}}
+<div class="{{ $showNews ? 'grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6' : 'mb-6' }}">
+<div class="bg-white rounded-xl border border-gray-200 p-5 {{ $showNews ? 'flex items-center' : '' }}">
     <div class="flex items-center gap-4">
         <div class="w-10 h-10 rounded-full bg-indigo-500 flex items-center justify-center text-white text-base font-bold flex-shrink-0">
             {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
@@ -22,6 +23,49 @@
             </p>
         </div>
     </div>
+</div>
+
+@if($showNews)
+@php $newsFlags = ['Greece' => 'gr', 'Portugal' => 'pt', 'Malta' => 'mt', 'Italy' => 'it']; @endphp
+<div class="bg-white rounded-xl border border-gray-200 overflow-hidden lg:col-span-2">
+    <div class="flex items-center justify-between px-5 py-3 border-b border-gray-100">
+        <h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Market News</h3>
+        <a href="{{ route('news.index') }}" class="text-xs text-indigo-600 hover:text-indigo-800 flex items-center gap-1">
+            All news
+            <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3"/></svg>
+        </a>
+    </div>
+    @forelse($newsItems as $item)
+    @php $mine = $item->reads->first(); $needsRead = $item->is_must_read && !$mine?->read_at; @endphp
+    <div class="flex items-start gap-3 px-5 py-2.5 border-b border-gray-50 last:border-0 {{ $needsRead ? 'bg-red-50/50' : '' }}">
+        <span class="text-[11px] text-gray-400 w-12 flex-shrink-0 pt-0.5">{{ $item->published_at?->format('d M') }}</span>
+        <div class="flex-1 min-w-0">
+            <a href="{{ route('news.open', $item) }}" target="_blank" rel="noopener"
+               class="text-sm text-gray-800 hover:text-indigo-600 leading-snug line-clamp-1 {{ $needsRead ? 'font-semibold' : '' }}"
+               title="{{ $item->title }}">{{ $item->title }}</a>
+            <div class="flex items-center gap-1.5 mt-0.5">
+                @if($item->is_must_read)
+                <span class="text-[9px] font-bold tracking-wide uppercase px-1 py-px rounded {{ $needsRead ? 'bg-red-600 text-white' : 'bg-green-100 text-green-700' }}">{{ $needsRead ? 'Must Read' : 'Must Read · read' }}</span>
+                @endif
+                @foreach($item->countries ?? [] as $c)
+                <span class="inline-flex items-center gap-1 text-[10px] text-gray-500">@isset($newsFlags[$c])<span class="fi fi-{{ $newsFlags[$c] }} rounded-sm"></span>@endisset{{ $c }}</span>
+                @endforeach
+                @if($item->is_industry)<span class="text-[10px] text-gray-500">Industry</span>@endif
+            </div>
+        </div>
+        @if($needsRead)
+        <a href="{{ route('news.index', ['scope' => 'unread']) }}#news-{{ $item->id }}"
+           class="text-[11px] text-red-600 hover:text-red-800 font-medium flex-shrink-0 pt-0.5">Confirm read →</a>
+        @endif
+    </div>
+    @empty
+    <div class="px-5 py-6 text-center text-sm text-gray-400">Headlines will appear here shortly.</div>
+    @endforelse
+    <p class="px-5 py-1.5 text-[10px] text-gray-400 border-t border-gray-100 bg-gray-50/60">
+        Source: <a href="https://www.imidaily.com" target="_blank" rel="noopener" class="hover:underline">IMI Daily</a> · General information only, not legal, tax or investment advice.
+    </p>
+</div>
+@endif
 </div>
 
 {{-- Stat cards --}}

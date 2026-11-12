@@ -107,6 +107,36 @@
                 @endif
             </a>
 
+            @php
+                try {
+                    $newsNavUser = auth()->user()?->loadMissing('company');
+                    $showNewsNav = $newsNavUser && $newsNavUser->company?->type === 'internal';
+                    $newsUnreadCount = $showNewsNav ? \App\Models\NewsArticle::unreadMustReadCount($newsNavUser->id) : 0;
+                } catch (\Throwable $e) {
+                    $showNewsNav = $showNewsNav ?? false;
+                    $newsUnreadCount = 0;
+                }
+            @endphp
+            @if($showNewsNav)
+            <a href="{{ route('news.index', $newsUnreadCount > 0 ? ['scope' => 'unread'] : []) }}"
+               x-data="{ newsUnread: {{ (int) $newsUnreadCount }} }"
+               @news-unread-changed.window="newsUnread = $event.detail"
+               :class="(sidebar || mobileNav) ? 'px-3 gap-3' : 'lg:justify-center lg:px-0 px-3 gap-3'"
+               class="group flex items-center py-2 rounded-lg text-sm font-medium transition-colors relative
+                      {{ request()->routeIs('news.*') ? 'bg-slate-700 text-white' : 'text-slate-400 hover:bg-slate-800 hover:text-white' }}"
+               :title="(!sidebar && !mobileNav) ? 'News' : ''">
+                <svg class="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 7.5h1.5m-1.5 3h1.5m-7.5 3h7.5m-7.5 3h7.5m3-9h3.375c.621 0 1.125.504 1.125 1.125V18a2.25 2.25 0 0 1-2.25 2.25M16.5 7.5V18a2.25 2.25 0 0 0 2.25 2.25M16.5 7.5V4.875c0-.621-.504-1.125-1.125-1.125H4.125C3.504 3.75 3 4.254 3 4.875V18a2.25 2.25 0 0 0 2.25 2.25h13.5M6 7.5h3v3H6v-3Z" />
+                </svg>
+                <span x-show="sidebar || mobileNav" class="whitespace-nowrap">News</span>
+                <span x-show="newsUnread > 0 && (sidebar || mobileNav)" x-text="newsUnread" x-cloak
+                      class="ml-auto text-xs bg-red-500 text-white font-bold px-1.5 py-0.5 rounded-full min-w-[1.25rem] text-center"
+                      title="Must Read articles waiting for you"></span>
+                <span x-show="newsUnread > 0 && !sidebar && !mobileNav" x-cloak
+                      class="hidden lg:block absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full"></span>
+            </a>
+            @endif
+
             <a href="{{ route('leads.index') }}"
                :class="(sidebar || mobileNav) ? 'px-3 gap-3' : 'lg:justify-center lg:px-0 px-3 gap-3'"
                class="group flex items-center py-2 rounded-lg text-sm font-medium transition-colors

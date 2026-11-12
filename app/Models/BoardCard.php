@@ -8,7 +8,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class BoardCard extends Model
 {
-    protected $fillable = ['board_id', 'title', 'body', 'sort_order', 'created_by'];
+    protected $fillable = ['board_id', 'title', 'body', 'meeting_date', 'sort_order', 'created_by'];
+
+    protected $casts = ['meeting_date' => 'date'];
+
+    public function links(): HasMany
+    {
+        return $this->hasMany(CardLink::class, 'card_id')->orderByDesc('is_recording')->orderBy('id');
+    }
 
     public function board(): BelongsTo
     {
@@ -43,6 +50,12 @@ class BoardCard extends Model
         if ($cardPerm !== null) return $cardPerm->can_read;
         // Fall back to board-level
         return $this->board->canRead($user);
+    }
+
+    /** Only whoever created the card (or a super admin) may delete it — notes, tasks and links go with it. */
+    public function canDelete(User $user): bool
+    {
+        return $user->isSuperAdmin() || $this->created_by === $user->id;
     }
 
     public function canWrite(User $user): bool

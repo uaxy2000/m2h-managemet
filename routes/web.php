@@ -103,6 +103,15 @@ Route::middleware('auth')->group(function () {
     Route::post('/api/notifications/{notification}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
     Route::post('/api/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
 
+    // News (IMI Daily headlines) — internal users only, admin actions checked in the controller
+    Route::get('/news', [\App\Http\Controllers\NewsController::class, 'index'])->name('news.index');
+    Route::post('/news/refresh', [\App\Http\Controllers\NewsController::class, 'refresh'])->name('news.refresh');
+    Route::get('/news/{article}/open', [\App\Http\Controllers\NewsController::class, 'open'])->name('news.open');
+    Route::post('/news/{article}/read', [\App\Http\Controllers\NewsController::class, 'markRead'])->name('news.read');
+    Route::post('/news/{article}/must-read', [\App\Http\Controllers\NewsController::class, 'toggleMustRead'])->name('news.must-read');
+    Route::post('/news/{article}/tags', [\App\Http\Controllers\NewsController::class, 'updateTags'])->name('news.tags');
+    Route::get('/news/{article}/report', [\App\Http\Controllers\NewsController::class, 'report'])->name('news.report');
+
     // ToDo Lists
     Route::resource('todo-lists', TodoListController::class)->except(['edit']);
     Route::post('todo-lists/{todoList}/items', [TodoListItemController::class, 'store'])->name('todo-lists.items.store');
@@ -170,6 +179,9 @@ Route::middleware('auth')->group(function () {
     Route::delete('boards/{board}/cards/{card}', [BoardCardController::class, 'destroy'])->name('boards.cards.destroy');
     Route::post('boards/{board}/cards/{card}/notes', [CardNoteController::class, 'store'])->name('boards.cards.notes.store');
     Route::delete('boards/{board}/cards/{card}/notes/{note}', [CardNoteController::class, 'destroy'])->name('boards.cards.notes.destroy');
+    Route::post('boards/{board}/cards/{card}/links', [\App\Http\Controllers\CardLinkController::class, 'store'])->name('boards.cards.links.store');
+    Route::post('boards/{board}/cards/{card}/links/{link}/recording', [\App\Http\Controllers\CardLinkController::class, 'toggleRecording'])->name('boards.cards.links.recording');
+    Route::delete('boards/{board}/cards/{card}/links/{link}', [\App\Http\Controllers\CardLinkController::class, 'destroy'])->name('boards.cards.links.destroy');
     Route::post('boards/{board}/cards/{card}/tasks', [CardTaskController::class, 'store'])->name('boards.cards.tasks.store');
     Route::post('boards/{board}/cards/{card}/tasks/{task}/toggle', [CardTaskController::class, 'toggle'])->name('boards.cards.tasks.toggle');
     Route::delete('boards/{board}/cards/{card}/tasks/{task}', [CardTaskController::class, 'destroy'])->name('boards.cards.tasks.destroy');

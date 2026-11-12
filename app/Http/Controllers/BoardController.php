@@ -83,12 +83,18 @@ class BoardController extends Controller
             'cards.notes.author',
             'cards.tasks.assignedTo',
             'cards.permissions',
+            'cards.links',
             'creator',
             'userReads',
             'todoLists.items.creator',
             'todoLists.items.completer',
             'todoLists.members',
         ]);
+
+        // Cards with a meeting date come first, newest meeting on top; the rest keep their manual order.
+        $board->setRelation('cards', $board->cards->whereNotNull('meeting_date')->sortByDesc('meeting_date')
+            ->concat($board->cards->whereNull('meeting_date'))
+            ->values());
 
         $allUsers = $this->selectableUsers();
 
