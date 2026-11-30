@@ -30,3 +30,6 @@ m2h-crm-spec.md
 /public/create-*.php
 /public/clear-*.php
 /public/test-*.php
+# Local-only reference material (commission sheets etc.) and one-time prod scripts — the repo is public
+/_referans/
+/public/migrate_*.php
