@@ -129,10 +129,10 @@
                     <span class="text-xs text-gray-500 uppercase">{{ $p->participant_type }}</span>
                     <span class="text-sm text-gray-700 flex-1">{{ $p->participant_name }}</span>
                     <span class="text-xs text-gray-400">{{ $p->participant_email }}</span>
-                    <input type="hidden" name="ext_participants[][type]" value="{{ $p->participant_type }}">
-                    <input type="hidden" name="ext_participants[][id]" value="{{ $p->participant_id }}">
-                    <input type="hidden" name="ext_participants[][name]" value="{{ $p->participant_name }}">
-                    <input type="hidden" name="ext_participants[][email]" value="{{ $p->participant_email }}">
+                    <input type="hidden" name="ext_participants[e{{ $loop->index }}][type]" value="{{ $p->participant_type }}">
+                    <input type="hidden" name="ext_participants[e{{ $loop->index }}][id]" value="{{ $p->participant_id }}">
+                    <input type="hidden" name="ext_participants[e{{ $loop->index }}][name]" value="{{ $p->participant_name }}">
+                    <input type="hidden" name="ext_participants[e{{ $loop->index }}][email]" value="{{ $p->participant_email }}">
                 </div>
                 @endforeach
                 @endif
@@ -212,19 +212,27 @@ function leadSearch() {
             this.results = [];
             this.query = '';
 
+            // Built with DOM nodes so names/emails are never parsed as HTML; one index per participant
+            // keeps type/id/name/email together in the same ext_participants entry.
             const container = document.getElementById('external-participants');
-            const idx = Date.now();
-            container.insertAdjacentHTML('beforeend', `
-                <div class="flex items-center gap-2 p-2 rounded-lg border border-gray-200 bg-gray-50">
-                    <span class="text-xs text-gray-500 uppercase">${r.type}</span>
-                    <span class="text-sm text-gray-700 flex-1">${r.name}</span>
-                    <span class="text-xs text-gray-400">${r.email || ''}</span>
-                    <input type="hidden" name="ext_participants[][type]" value="${r.type}">
-                    <input type="hidden" name="ext_participants[][id]" value="${r.id}">
-                    <input type="hidden" name="ext_participants[][name]" value="${r.name}">
-                    <input type="hidden" name="ext_participants[][email]" value="${r.email || ''}">
-                </div>
-            `);
+            const idx = 'n' + Date.now();
+            const row = document.createElement('div');
+            row.className = 'flex items-center gap-2 p-2 rounded-lg border border-gray-200 bg-gray-50';
+            [['text-xs text-gray-500 uppercase', r.type], ['text-sm text-gray-700 flex-1', r.name], ['text-xs text-gray-400', r.email || '']]
+                .forEach(([cls, text]) => {
+                    const span = document.createElement('span');
+                    span.className = cls;
+                    span.textContent = text;
+                    row.appendChild(span);
+                });
+            Object.entries({ type: r.type, id: r.id, name: r.name, email: r.email || '' }).forEach(([key, value]) => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = `ext_participants[${idx}][${key}]`;
+                input.value = value;
+                row.appendChild(input);
+            });
+            container.appendChild(row);
         },
     };
 }

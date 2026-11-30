@@ -89,6 +89,7 @@ class MeetingController extends Controller
             'room_id'     => 'nullable|exists:meeting_rooms,id',
             'is_online'   => 'boolean',
             'participants' => 'nullable|array',
+            'ext_participants' => 'nullable|array',
         ]);
 
         // Room conflict check
@@ -114,7 +115,7 @@ class MeetingController extends Controller
         ]);
 
         // Save participants
-        $this->syncParticipants($meeting, $request->input('participants', []));
+        $this->syncParticipants($meeting, $this->submittedParticipants($request));
 
         // Push to Google Calendar for connected users
         $this->pushToGoogleCalendar($meeting);
@@ -148,6 +149,7 @@ class MeetingController extends Controller
             'room_id'     => 'nullable|exists:meeting_rooms,id',
             'is_online'   => 'boolean',
             'participants' => 'nullable|array',
+            'ext_participants' => 'nullable|array',
         ]);
 
         if (!empty($data['room_id'])) {
@@ -171,7 +173,7 @@ class MeetingController extends Controller
             'is_online'   => $request->boolean('is_online'),
         ]);
 
-        $this->syncParticipants($meeting, $request->input('participants', []));
+        $this->syncParticipants($meeting, $this->submittedParticipants($request));
         $this->updateGoogleCalendar($meeting);
 
         return redirect()->route('meetings.show', $meeting)->with('success', 'Meeting updated.');
@@ -243,6 +245,23 @@ class MeetingController extends Controller
     }
 
     // ── Private helpers ───────────────────────────────────────────────
+
+    /** Internal users (checkboxes) plus leads / agents / SP contacts added in the search box. */
+    private function submittedParticipants(Request $request): array
+    {
+        $all = array_merge(
+            array_values((array) $request->input('participants', [])),
+            array_values((array) $request->input('ext_participants', [])),
+        );
+
+        $allowed = ['internal_user', 'lead', 'agent', 'service_provider'];
+
+        return collect($all)
+            ->filter(fn ($p) => is_array($p) && in_array($p['type'] ?? null, $allowed, true) && !empty($p['id']))
+            ->unique(fn ($p) => $p['type'] . ':' . $p['id'])
+            ->values()
+            ->all();
+    }
 
     private function syncParticipants(Meeting $meeting, array $participants): void
     {
