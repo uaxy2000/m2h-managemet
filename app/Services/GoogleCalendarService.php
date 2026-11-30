@@ -65,11 +65,12 @@ class GoogleCalendarService
         $calendarId = $user->google_calendar_id ?? 'primary';
         $url = str_replace('{calendarId}', rawurlencode($calendarId), self::EVENTS_URL);
 
-        if ($meeting->is_online) {
+        $body = $this->buildBody($meeting);
+        if (isset($body['conferenceData'])) {
             $url .= '?conferenceDataVersion=1';
         }
 
-        $response = Http::withToken($token)->post($url, $this->buildBody($meeting));
+        $response = Http::withToken($token)->post($url, $body);
 
         if ($response->successful()) {
             $data = $response->json();
@@ -137,6 +138,13 @@ class GoogleCalendarService
                 ->values()
                 ->toArray(),
         ];
+
+        // The provider's booking page already invited the lead and the consultant with its own
+        // video link: our copy is a private reminder only, so no guests and no second Meet link.
+        if ($meeting->isSpBooking()) {
+            $body['attendees'] = [];
+            return $body;
+        }
 
         if ($meeting->is_online) {
             $body['conferenceData'] = [

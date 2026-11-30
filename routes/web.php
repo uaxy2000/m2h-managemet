@@ -98,6 +98,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/meetings/check-conflicts', [MeetingController::class, 'checkConflicts'])->name('meetings.check-conflicts');
     Route::get('/api/meeting-participant-search', [MeetingController::class, 'participantSearch'])->name('meetings.participant-search');
 
+    // Service-provider consultant calendars (who to book per program) + recording a booking on a lead
+    Route::get('/consultant-calendars', [\App\Http\Controllers\SpMeetingController::class, 'directory'])->name('consultant-calendars');
+    Route::post('/leads/{lead}/sp-meetings', [\App\Http\Controllers\SpMeetingController::class, 'store'])->name('leads.sp-meetings.store');
+
     // Notifications
     Route::get('/api/notifications/poll', [NotificationController::class, 'poll'])->name('notifications.poll');
     Route::post('/api/notifications/{notification}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
@@ -290,6 +294,14 @@ Route::middleware('auth')->group(function () {
             Route::delete('programs/{program}', [ProgramController::class, 'destroy'])->name('programs.destroy');
             Route::post('programs/{program}/pricing', [ProgramPricingController::class, 'store'])->name('programs.pricing.store');
             Route::delete('programs/{program}/pricing/{pricing}', [ProgramPricingController::class, 'destroy'])->name('programs.pricing.destroy');
+
+            // Service-provider consultants (booking pages + program routing)
+            Route::get('sp-consultants', [\App\Http\Controllers\Settings\SpConsultantController::class, 'index'])->name('sp-consultants.index');
+            Route::post('sp-consultants', [\App\Http\Controllers\Settings\SpConsultantController::class, 'store'])->name('sp-consultants.store');
+            Route::put('sp-consultants/routing', [\App\Http\Controllers\Settings\SpConsultantController::class, 'saveRouting'])->name('sp-consultants.routing');
+            Route::put('sp-consultants/{spConsultant}', [\App\Http\Controllers\Settings\SpConsultantController::class, 'update'])->name('sp-consultants.update');
+            Route::post('sp-consultants/{spConsultant}/refresh-availability', [\App\Http\Controllers\Settings\SpConsultantController::class, 'refreshAvailability'])->name('sp-consultants.refresh-availability');
+            Route::delete('sp-consultants/{spConsultant}', [\App\Http\Controllers\Settings\SpConsultantController::class, 'destroy'])->name('sp-consultants.destroy');
 
             // Companies
             Route::get('companies', [CompanyController::class, 'index'])->name('companies.index');

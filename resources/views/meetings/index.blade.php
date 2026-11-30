@@ -51,6 +51,10 @@ function meetingNavUrl(array $overrides): string {
                 <a href="{{ meetingNavUrl(['view' => 'week']) }}" class="text-xs px-3 py-1 rounded-md transition-colors {{ $viewMode === 'week' ? 'bg-white text-gray-700 shadow-sm font-medium' : 'text-gray-500 hover:text-gray-700' }}">Week</a>
                 <a href="{{ meetingNavUrl(['view' => 'month']) }}" class="text-xs px-3 py-1 rounded-md transition-colors {{ $viewMode === 'month' ? 'bg-white text-gray-700 shadow-sm font-medium' : 'text-gray-500 hover:text-gray-700' }}">Month</a>
             </div>
+            <a href="{{ route('consultant-calendars') }}"
+               class="text-xs text-gray-600 border border-gray-200 px-3 py-1.5 rounded-lg hover:bg-gray-50 transition-colors">
+                Consultant calendars
+            </a>
             <a href="{{ route('meetings.create') }}"
                class="flex items-center gap-1.5 bg-indigo-600 text-white text-xs font-medium px-3 py-1.5 rounded-lg hover:bg-indigo-700 transition-colors">
                 <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>

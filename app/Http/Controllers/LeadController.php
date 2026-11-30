@@ -10,9 +10,12 @@ use App\Services\NotificationService;
 use App\Models\LeadActivity;
 use App\Models\LeadCustomValue;
 use App\Models\LeadStatusHistory;
+use App\Models\Meeting;
 use App\Models\Pipeline;
 use App\Models\Program;
 use App\Models\ProgramPricing;
+use App\Models\SpConsultant;
+use App\Services\SpAvailability;
 use App\Models\Stage;
 use App\Models\Tag;
 use App\Models\TagGroup;
@@ -378,6 +381,8 @@ class LeadController extends Controller
                 ->orderBy('name')->get()
             : collect();
 
+        $spBooking = $user->isInternalStaff() ? $this->spBookingData($lead) : null;
+
         // Find leads sharing the same email or phone
         $duplicateMatches = collect();
         if ($lead->is_duplicate_flag && ($lead->email || $lead->phone)) {
@@ -395,8 +400,97 @@ class LeadController extends Controller
             'lead', 'internalUsers', 'serviceProviders', 'agents', 'allTags', 'availablePrograms',
             'customFields', 'customValuesByKey', 'timeline', 'waTemplates', 'pipelines',
             'canManageAssignment', 'canChangeServiceProvider', 'duplicateMatches',
-            'isCollaborator', 'collaboratorCandidates', 'showHandover'
+            'isCollaborator', 'collaboratorCandidates', 'showHandover', 'spBooking'
         ));
+    }
+
+    /**
+     * Consultants to book for this lead and the bookings still ahead. Null when nothing about the
+     * lead is routed to a consultant — the card is then hidden.
+     *
+     * Options come from the lead's attached programs (primary first) and, because most leads only
+     * carry a country tag ("Italy", "Malta" …) rather than an attached program, from tags named like
+     * a program country. A country with an attached program is taken from that program only.
+     * A lead already handed to a service provider only sees that provider's consultants.
+     */
+    private function spBookingData(Lead $lead): ?array
+    {
+        $spId     = $lead->service_provider_id;
+        $attached = $lead->programs->sortByDesc('pivot.is_primary')->values();
+
+        $tagCountries = Program::where('is_active', true)
+            ->whereIn('country', $lead->tags->pluck('name')->map(fn ($n) => trim($n))->filter())
+            ->whereNotIn('country', $attached->pluck('country'))
+            ->get(['id', 'country', 'name']);
+
+        $routes = SpConsultant::routesFor($attached->pluck('id')->merge($tagCountries->pluck('id')), $spId);
+
+        $options = collect();
+        foreach ($attached as $p) {
+            if ($routes->has($p->id)) {
+                $options->push(['key' => $p->id, 'program_id' => $p->id, 'label' => $p->displayName(), 'consultants' => $routes[$p->id]]);
+            }
+        }
+        // One option per country tag and consultant order: "Italy" for both Italy programs,
+        // "Portugal — Golden Visa" when only that Portugal program is routed.
+        foreach ($tagCountries->filter(fn ($p) => $routes->has($p->id))->groupBy('country') as $country => $programs) {
+            $groups = $programs->groupBy(fn ($p) => $routes[$p->id]->pluck('id')->implode(','));
+            $total  = $tagCountries->where('country', $country)->count();
+            foreach ($groups as $group) {
+                $single = $group->count() === 1;
+                $whole  = $groups->count() === 1 && $group->count() === $total;
+                $options->push([
+                    'key'         => 'country:' . $country . ':' . $group->first()->id,
+                    'program_id'  => $single ? $group->first()->id : null,
+                    'label'       => $whole && !$single ? $country : ($single ? $country . ' — ' . $group->first()->name : $country . ' — ' . $group->pluck('name')->implode(', ')),
+                    'consultants' => $routes[$group->first()->id],
+                ]);
+            }
+        }
+
+        $upcoming = Meeting::spBookingsForLead($lead->id)
+            ->where('end_at', '>=', now())
+            ->with('spConsultant.serviceProvider')
+            ->orderBy('start_at')
+            ->get();
+
+        if ($options->isEmpty() && $upcoming->isEmpty()) {
+            return null;
+        }
+
+        $spIds  = $routes->flatten(1)->pluck('service_provider_id')->filter()->unique();
+        $spName = $lead->serviceProvider?->name
+            ?? (($spIds->count() === 1) ? Company::find($spIds->first())?->name : null)
+            ?? $upcoming->first()?->spConsultant?->serviceProvider?->name
+            ?? 'Consultant';
+
+        return [
+            'sp_name'  => $spName,
+            'programs' => $options->map(fn ($o) => [
+                'key'         => $o['key'],
+                'program_id'  => $o['program_id'],
+                'label'       => $o['label'],
+                'consultants' => $o['consultants']->map(fn ($c) => [
+                    'id'         => $c->id,
+                    'name'       => $c->name,
+                    'email'      => $c->email,
+                    'color'      => $c->color,
+                    'initials'   => $c->initials(),
+                    'priority'   => (int) $c->route_priority,
+                    'minutes'    => (int) $c->meeting_minutes,
+                    'frame_url'  => $c->frameUrl(),
+                    'booking_url'=> $c->booking_url,
+                    'embeddable' => (bool) $c->embed_url,
+                    // Free slots from the provider's bot (null = no recent data → booking page only)
+                    'availability' => SpAvailability::isFresh($c) ? [
+                        'updated_at' => $c->availability_fetched_at->toIso8601String(),
+                        'slots'      => SpAvailability::slotStarts($c),
+                    ] : null,
+                ])->values()->all(),
+            ])->values()->all(),
+            'days'     => SpAvailability::nextBusinessDays(),
+            'upcoming' => $upcoming,
+        ];
     }
 
     public function edit(Lead $lead): View

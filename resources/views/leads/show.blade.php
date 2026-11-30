@@ -742,6 +742,11 @@
 
         </div>
 
+        {{-- Service-provider consultant meeting (only when a lead program is routed to a consultant) --}}
+        @if($spBooking)
+        @include('leads._sp_booking')
+        @endif
+
         {{-- Programs --}}
         @php $sortedPrograms = $lead->programs->sortByDesc('pivot.is_primary'); @endphp
         <div class="bg-white rounded-xl border border-gray-200 p-5">
@@ -1111,6 +1116,11 @@
                             @endif
                         @php
                             $repLine    = $lead->assignedTo ? 'Representative: ' . $lead->assignedTo->name . "\n" : '';
+                            $nextSpMeeting = $spBooking ? $spBooking['upcoming']->first() : null;
+                            $meetingLine   = $nextSpMeeting
+                                ? 'Meeting booked with ' . ($nextSpMeeting->spConsultant?->name ?? 'consultant') . ': '
+                                  . $nextSpMeeting->start_at->format('d.m.Y H:i') . ' (' . config('app.timezone') . ")\n"
+                                : '';
                         $formUrl = 'https://docs.google.com/forms/d/e/1FAIpQLScugMTauTcWVP6A7C5THzkVW-vhzcir8QfytkcBGO1az9XBOw/viewform'
                                 . '?usp=pp_url'
                                 . '&entry.1910425423=' . urlencode('info@m2h.ge')
@@ -1118,14 +1128,14 @@
                                 . '&entry.2037197163=' . urlencode($lead->last_name ?? '')
                                 . '&entry.1332109165=' . urlencode($lead->email ?? '')
                                 . '&entry.118955804='  . urlencode($lead->phone ?? '')
-                                . '&entry.1056573155=' . urlencode($repLine . $item->content);
+                                . '&entry.1056573155=' . urlencode($repLine . $meetingLine . $item->content);
                         @endphp
                         <a href="{{ $formUrl }}" target="_blank" rel="noopener"
                            class="inline-flex items-center gap-1 text-xs text-indigo-300 hover:text-indigo-500 transition-colors">
                             <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"/>
                             </svg>
-                            Formu Aç
+                            Open IMIN form
                         </a>
                             </div>{{-- end flex actions --}}
                         </div>{{-- end x-data --}}
@@ -1287,6 +1297,10 @@
                         <svg class="w-2.5 h-2.5 {{ $item->type === 'program_removed' ? 'text-red-300' : 'text-indigo-400' }}" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0 0 12 9.75c-2.551 0-5.056.2-7.5.582V21"/>
                         </svg>
+                        @elseif($item->type === 'sp_meeting_booked')
+                        <svg class="w-2.5 h-2.5 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"/>
+                        </svg>
                         @elseif(in_array($item->type, ['email_out', 'email_in']))
                         <svg class="w-2.5 h-2.5 {{ $item->type === 'email_out' ? 'text-blue-400' : 'text-cyan-400' }}" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0v.243a2.25 2.25 0 0 1-1.07 1.916l-7.5 4.615a2.25 2.25 0 0 1-2.36 0L3.32 8.91a2.25 2.25 0 0 1-1.07-1.916V6.75"/>
@@ -1329,6 +1343,16 @@
                                 @endif
                             </div>
                         </div>
+                        @elseif($item->type === 'sp_meeting_booked')
+                        <p class="text-sm text-gray-700">
+                            <span class="text-emerald-700 font-medium">{{ $item->description }}</span>
+                            @if(!empty($item->meta['meeting_id']))
+                            <a href="{{ route('meetings.show', $item->meta['meeting_id']) }}" class="ml-1 text-xs text-indigo-500 hover:text-indigo-700">view</a>
+                            @endif
+                        </p>
+                        @if(!empty($item->meta['note']))
+                        <p class="mt-1 text-sm text-gray-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2 whitespace-pre-wrap leading-relaxed">{{ $item->meta['note'] }}</p>
+                        @endif
                         @else
                         <p class="text-sm text-gray-600">{{ $item->description }}</p>
                         @if($item->type === 'assigned' && !empty($item->meta['handover_note']))

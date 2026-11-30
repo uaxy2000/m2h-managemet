@@ -58,6 +58,18 @@ return [
         'redirect'      => env('GOOGLE_REDIRECT_URI'),
     ],
 
+    // IMIN B2B bot (n8n chat) — source of consultants' free times for the SP meeting card.
+    // cron_token guards /api/sp-availability-sync (called by an external cron, e.g. cron-job.org).
+    // ca_bundle is only for local machines whose antivirus re-signs HTTPS; leave it empty on the server.
+    'imin_bot' => [
+        'url'         => env('IMIN_BOT_URL'),
+        'user'        => env('IMIN_BOT_USER'),
+        'password'    => env('IMIN_BOT_PASSWORD'),
+        'instance_id' => env('IMIN_BOT_INSTANCE_ID'),
+        'cron_token'  => env('SP_CRON_TOKEN'),
+        'ca_bundle'   => env('IMIN_BOT_CA_BUNDLE'),
+    ],
+
     'whatsapp' => [
         'phone_number_id'      => env('WHATSAPP_PHONE_NUMBER_ID'),
         'business_account_id'  => env('WHATSAPP_BUSINESS_ACCOUNT_ID'),

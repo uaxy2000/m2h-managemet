@@ -84,6 +84,17 @@ class User extends Authenticatable
         return $this->hasRole(['super_admin', 'admin', 'member']);
     }
 
+    /**
+     * Our own team: an internal role (super_admin/admin/member) at the internal company, or with no
+     * company. Unlike isInternal(), a "member" of a service provider or agent company is excluded.
+     */
+    public function isInternalStaff(): bool
+    {
+        if (!$this->isInternal()) return false;
+        $company = $this->relationLoaded('company') ? $this->company : $this->load('company')->company;
+        return !$company || $company->type === 'internal';
+    }
+
     public function isInternalMember(): bool
     {
         if ($this->role !== 'member') return false;

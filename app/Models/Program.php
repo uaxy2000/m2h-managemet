@@ -45,6 +45,13 @@ class Program extends Model
         return $this->belongsToMany(Lead::class, 'lead_program')->withPivot('id', 'is_primary');
     }
 
+    public function spConsultants(): BelongsToMany
+    {
+        return $this->belongsToMany(SpConsultant::class, 'sp_consultant_program')
+            ->withPivot('priority')
+            ->orderByPivot('priority');
+    }
+
     public function pricing(): HasMany
     {
         return $this->hasMany(ProgramPricing::class)->orderByDesc('effective_from');
