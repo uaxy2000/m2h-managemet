@@ -26,7 +26,9 @@ class ImapSettingController extends Controller
         $allUsers = User::whereHas('company', fn ($q) => $q->where('type', 'internal'))
             ->orderBy('name')->get();
 
-        return view('settings.email-imap.index', compact('settings', 'users', 'allUsers'));
+        $imapStatus = EmailSyncService::statuses();
+
+        return view('settings.email-imap.index', compact('settings', 'users', 'allUsers', 'imapStatus'));
     }
 
     public function update(Request $request)
@@ -64,7 +66,7 @@ class ImapSettingController extends Controller
         return back()->with('success', 'Sync token regenerated.');
     }
 
-    public function updateUser(Request $request, User $user)
+    public function updateUser(Request $request, User $user, EmailSyncService $sync)
     {
         $data = $request->validate([
             'imap_host'       => 'nullable|string|max:255',
@@ -89,7 +91,16 @@ class ImapSettingController extends Controller
 
         $user->update($update);
 
-        return back()->with('success', $user->name . ' IMAP settings saved.');
+        if (!$user->imap_enabled) {
+            return back()->with('success', $user->name . ' IMAP settings saved.');
+        }
+
+        // Log in right away, so a wrong host or app password shows up now instead of after the next scheduled sync
+        $error = $sync->testUser($user);
+
+        return $error === null
+            ? back()->with('success', $user->name . ' IMAP settings saved — login OK.')
+            : back()->with('error', $user->name . ' IMAP settings saved, but login failed: ' . $error);
     }
 
     public function syncNow(EmailSyncService $sync)

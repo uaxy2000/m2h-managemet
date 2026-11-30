@@ -107,18 +107,28 @@
     <h2 class="text-sm font-semibold text-gray-800 mb-4">User Accounts</h2>
     <div class="space-y-4">
         @foreach($allUsers as $u)
+        @php
+            $st     = $u->imap_enabled ? ($imapStatus['user_' . $u->id] ?? null) : null;
+            $failed = $st && in_array($st['status'] ?? null, ['error', 'skipped'], true);
+        @endphp
         <div class="border border-gray-100 rounded-xl overflow-hidden" x-data="{ open: {{ $u->imap_enabled ? 'true' : 'false' }} }">
             <div class="flex items-center justify-between px-4 py-3 bg-gray-50 cursor-pointer" @click="open = !open">
                 <div class="flex items-center gap-3">
                     <span class="text-sm font-medium text-gray-700">{{ $u->name }}</span>
                     <span class="text-xs text-gray-400">{{ $u->email }}</span>
-                    @if($u->imap_enabled)
+                    @if($failed)
+                    <span class="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-medium">Sync failing</span>
+                    @elseif($u->imap_enabled && ($st['status'] ?? null) === 'partial')
+                    <span class="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full font-medium">Catching up</span>
+                    @elseif($u->imap_enabled)
                     <span class="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium">Active</span>
                     @endif
                 </div>
                 <div class="flex items-center gap-3">
                     @if($u->imap_last_sync_at)
                     <span class="text-xs text-gray-400">Last sync: {{ $u->imap_last_sync_at->diffForHumans() }}</span>
+                    @elseif($u->imap_enabled)
+                    <span class="text-xs text-gray-400">Never synced</span>
                     @endif
                     <svg class="w-4 h-4 text-gray-400 transition-transform" :class="open ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5"/>
@@ -126,6 +136,12 @@
                 </div>
             </div>
             <div x-show="open" x-cloak class="px-4 py-4">
+                @if($failed)
+                <div class="bg-red-50 border border-red-200 text-red-700 text-xs px-3 py-2 rounded-lg mb-3">
+                    Last attempt {{ \Carbon\Carbon::createFromTimestamp($st['at'])->diffForHumans() }} failed:
+                    <span class="font-mono">{{ $st['error'] ?: 'unknown error' }}</span>
+                </div>
+                @endif
                 <form method="POST" action="{{ route('settings.email-imap.update-user', $u) }}" class="space-y-3">
                     @csrf @method('PUT')
                     <div class="grid grid-cols-3 gap-3">

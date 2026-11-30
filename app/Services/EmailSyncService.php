@@ -12,8 +12,14 @@ use Illuminate\Support\Facades\Log;
 
 class EmailSyncService
 {
-    // Plesk/IIS ends a request well before PHP's own limit; stop early and continue on the next run
-    private const TIME_BUDGET_SECONDS = 40;
+    // cron-job.org gives up after 30 s; stop well before that (boot + response included) and continue on the next run
+    private const TIME_BUDGET_SECONDS = 20;
+
+    // Connecting and logging in alone can take this long; with less time left the account waits for the next run
+    private const MIN_SECONDS_PER_ACCOUNT = 6;
+
+    // Setting key prefix for the outcome of each account's last attempt (shown on the settings page)
+    private const STATUS_PREFIX = 'imap_status:';
 
     private float $deadline = 0;
 
@@ -62,17 +68,76 @@ class EmailSyncService
             ];
         }
 
-        // Least recently synced first, so one slow mailbox cannot starve the others
-        uasort($accounts, fn ($a, $b) => $a['since'] <=> $b['since']);
+        // Least recently attempted first, so a slow or failing mailbox cannot keep the others waiting
+        $statuses = self::statuses();
+        uksort($accounts, fn ($a, $b) => ($statuses[$a]['at'] ?? 0) <=> ($statuses[$b]['at'] ?? 0));
 
         $results = [];
         foreach ($accounts as $key => $account) {
-            $results[$key] = ['mailbox' => $account['label']] + ($this->outOfTime()
-                ? ['status' => 'deferred', 'reason' => 'time budget reached, continues on next run']
-                : $this->syncAccount(...$account));
+            if ($this->deadline - microtime(true) < self::MIN_SECONDS_PER_ACCOUNT) {
+                $results[$key] = ['mailbox' => $account['label'], 'status' => 'deferred', 'reason' => 'time budget reached, continues on next run'];
+                continue;
+            }
+
+            $started = microtime(true);
+            $result  = $this->syncAccount(...$account);
+            $result['seconds'] = round(microtime(true) - $started, 1);
+
+            $this->saveStatus($key, $result);
+            $results[$key] = ['mailbox' => $account['label']] + $result;
         }
 
         return $results;
+    }
+
+    /**
+     * Log in to a user's mailbox with the saved settings. Returns null on success or the error.
+     * A failure is kept as the account's status, so the settings page shows it until a sync succeeds.
+     */
+    public function testUser(User $user): ?string
+    {
+        $password = $this->decryptPassword($user->imap_pass_enc);
+        $started  = microtime(true);
+
+        if (!$user->imap_host || !$user->imap_user || !$password) {
+            $error = 'missing host, username or password';
+        } else {
+            try {
+                $error = $this->imap->connect($user->imap_host, (int) ($user->imap_port ?? 993), $user->imap_encryption ?? 'ssl', $user->imap_user, $password)
+                    ? null
+                    : $this->imap->lastError();
+            } catch (\Throwable $e) {
+                $error = $e->getMessage();
+            }
+            $this->imap->close();
+        }
+
+        if ($error === null) {
+            Setting::where('key', self::STATUS_PREFIX . 'user_' . $user->id)->delete();
+        } else {
+            $this->saveStatus('user_' . $user->id, ['status' => 'error', 'error' => $error, 'seconds' => round(microtime(true) - $started, 1)]);
+        }
+
+        return $error;
+    }
+
+    /** Outcome of each account's last attempt: account key ('shared', 'user_<id>') => [at, status, error, synced, seconds] */
+    public static function statuses(): array
+    {
+        return Setting::where('key', 'like', self::STATUS_PREFIX . '%')->pluck('value', 'key')
+            ->mapWithKeys(fn ($value, $key) => [substr($key, strlen(self::STATUS_PREFIX)) => json_decode((string) $value, true) ?: []])
+            ->all();
+    }
+
+    private function saveStatus(string $accountKey, array $result): void
+    {
+        Setting::set(self::STATUS_PREFIX . $accountKey, json_encode([
+            'at'      => time(),
+            'status'  => $result['status'],
+            'error'   => $result['error'] ?? $result['reason'] ?? null,
+            'synced'  => $result['synced'] ?? 0,
+            'seconds' => $result['seconds'] ?? null,
+        ], JSON_INVALID_UTF8_SUBSTITUTE));
     }
 
     private function outOfTime(): bool
@@ -91,7 +156,7 @@ class EmailSyncService
         callable $onSuccess,
     ): array {
         if (!$host || !$username || !$password) {
-            return ['status' => 'skipped', 'reason' => 'incomplete config'];
+            return ['status' => 'skipped', 'reason' => 'missing host, username or password'];
         }
 
         try {

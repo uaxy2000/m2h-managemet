@@ -6,6 +6,9 @@ use Carbon\Carbon;
 
 class ImapService
 {
+    // Without this c-client waits for the OS defaults (minutes on an unresponsive host), longer than a web request may run
+    private const NETWORK_TIMEOUT_SECONDS = 8;
+
     private mixed $connection = null;
     private string $mailbox;
 
@@ -14,6 +17,11 @@ class ImapService
         if (!extension_loaded('imap')) {
             throw new \RuntimeException('PHP IMAP extension is not loaded.');
         }
+
+        imap_timeout(IMAP_OPENTIMEOUT, self::NETWORK_TIMEOUT_SECONDS);
+        imap_timeout(IMAP_READTIMEOUT, self::NETWORK_TIMEOUT_SECONDS);
+        imap_timeout(IMAP_WRITETIMEOUT, self::NETWORK_TIMEOUT_SECONDS);
+        imap_errors(); // drop errors left by a previous account, so lastError() describes this one
 
         $flags = match ($encryption) {
             'ssl'  => '/imap/ssl/novalidate-cert',
@@ -30,7 +38,8 @@ class ImapService
 
     public function lastError(): string
     {
-        return imap_last_error() ?: 'Unknown IMAP error';
+        // Servers may answer in a local charset; invalid UTF-8 would break the JSON response of the sync endpoint
+        return mb_scrub(imap_last_error() ?: 'Unknown IMAP error', 'UTF-8');
     }
 
     /** Returns raw folder names as returned by the server */
